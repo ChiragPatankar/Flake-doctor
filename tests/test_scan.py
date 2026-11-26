@@ -274,3 +274,17 @@ def test_suspects_need_the_workflow_to_keep_passing():
     # confirmed flakes don't depend on the workflow's pass rate
     assert by_test(analyze(jobs, mostly_red)[0])["tests/test_cache.py::test_expiry"].verdict == "flaky"
     assert "_run_outcomes" not in json.loads(to_json([], info, {}))["scan"]
+
+
+def test_retried_test_that_still_failed_is_not_flaky():
+    # rerunfailures retried it twice and it failed every time: a consistent failure on one commit
+    from flake_doctor.logs import parse_log
+    from flake_doctor.scan import Job
+    parsed = parse_log("tests/test_a.py::test_x RERUN [ 50%]\ntests/test_a.py::test_x RERUN [ 50%]\n"
+                       "tests/test_a.py::test_x FAILED [ 50%]\n"
+                       + summary("FAILED tests/test_a.py::test_x - assert 1 == 2"))
+    j = Job(job(1, "test", "failure", "sha-x"), run(1, "sha-x", "feat", "failure"))
+    j.failing, j.reruns, j.ran_pytest, j.log_read = parsed.failing, parsed.reruns, True, True
+    reports, _ = analyze([j])
+    assert by_test(reports)["tests/test_a.py::test_x"].verdict == "failing"
+    assert by_test(reports)["tests/test_a.py::test_x"].reruns == 0

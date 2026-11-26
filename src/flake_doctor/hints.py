@@ -39,7 +39,7 @@ PATTERNS = [
     ("ordering", r"\blist\(\s*set\(|\bnext\(\s*iter\(\s*set\(|\bset\([^)]*\)\s*\)?\s*\[|\bfrozenset\(", "set order depends on hashing, which is randomised per process for strings"),
     ("ordering", r"\bos\.listdir\(|\bos\.scandir\(|\.iterdir\(|\bglob\.glob\(|\.r?glob\(|\bos\.walk\(", "filesystem listing order is not guaranteed; sort it"),
     ("ordering", r"\bhash\(|\bid\(", "hash()/id() values change between runs"),
-    ("ordering", r"ORDER BY|\.all\(\)\[\s*0\s*\]|\.first\(\)", "database rows without ORDER BY come back in any order"),
+    ("ordering", r"(?i)\bSELECT\b(?!.*\bORDER\s+BY\b).*\bFROM\b|\.all\(\)\[\s*0\s*\]|\.first\(\)", "database rows without ORDER BY come back in any order"),
     ("network", r"\brequests\.|\bhttpx\.|\burllib\.request|\baiohttp\.|\bhttp\.client|\bsmtplib\.|\bboto3\.|\bsocket\.(socket|create_connection)", "real network calls are slow and sometimes fail; mock them"),
     ("network", r"https?://(?!localhost|127\.0\.0\.1|example\.(com|org))", "talks to an external host"),
     ("network", r"\blocalhost:\d+|127\.0\.0\.1:\d+|\bport\s*=\s*\d{2,5}|\.bind\(\(", "fixed ports collide with other tests or processes; bind to port 0"),

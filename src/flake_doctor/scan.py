@@ -320,6 +320,10 @@ def analyze(jobs, run_outcomes=None):
                 job_flips[label][1] += 1
     for job in jobs:
         for nodeid, count in job.reruns.items():
+            # Retried and still failed is a consistent failure, not proof of flakiness: only a retry
+            # that ended in a pass shows the outcome changed without the code changing.
+            if nodeid in job.failing:
+                continue
             r = report(nodeid)
             r.reruns += count
             r.rerun_jobs.append(job)

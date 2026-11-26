@@ -52,7 +52,8 @@ def pytest_runtest_logreport(report):
         report.nodeid, {"outcome": "passed", "phase": None, "duration": 0.0}
     )
     entry["duration"] += report.duration
-    if report.when == "call" and report.skipped:
+    # Skips from markers/skipif happen during setup, before "call" runs; they still mean the test didn't run.
+    if report.skipped and report.when in ("setup", "call") and entry["outcome"] != "failed":
         entry["outcome"] = "skipped"
     if report.failed and entry["outcome"] != "failed":
         entry["outcome"] = "failed"

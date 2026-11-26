@@ -148,6 +148,9 @@ def verdict(iso, shuf):
     iso_rate = iso["failure_rate"] if iso else None
     shuf_rate = shuf["failure_rate"] if shuf else None
     rates = [r for r in (iso_rate, shuf_rate) if r is not None]
+    measured = [s for s in (iso, shuf) if s]
+    if measured and all(s["runs"] and s["skipped"] == s["runs"] for s in measured):
+        return "SKIPPED", "The test was skipped on every run, so nothing was measured. Check its skip/skipif markers."
     if rates and all(r == 1.0 for r in rates):
         return "ALWAYS-FAILS", "Fails on every run. This is a real, deterministic failure, not flakiness: debug it normally."
     if iso_rate == 1.0 and shuf_rate is not None and shuf_rate < 1.0:
@@ -224,6 +227,8 @@ def main(argv=None):
         if not s:
             continue
         print("\n%s: %d/%d failed (%.0f%%)" % (label, s["failed"], s["runs"], 100 * s["failure_rate"]))
+        if s["skipped"]:
+            print("  skipped: %d/%d (the test didn't run)" % (s["skipped"], s["runs"]))
         if s.get("scope"):
             print("  scope: %s" % " ".join(s["scope"]))
         for sig in s["signatures"][:5]:

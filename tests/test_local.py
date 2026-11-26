@@ -95,3 +95,22 @@ def test_plugins_that_distort_measurements_are_switched_off(monkeypatch):
     for expected in (["-p", "no:randomly"], ["-n", "0"], ["--reruns", "0"], ["-p", "no:flaky"], ["--no-cov"]):
         joined = " ".join(args)
         assert " ".join(expected) in joined, (expected, args)
+
+
+def test_skipped_test_is_not_counted_as_passing(tmp_path):
+    (tmp_path / "test_s.py").write_text("import pytest\n\n@pytest.mark.skip(reason='x')\ndef test_s():\n    assert False\n")
+    out = tmp_path / "result.json"
+    code, stdout, stderr = cli("run", "test_s.py::test_s", "--root", str(tmp_path), "--python", sys.executable,
+                               "--runs", "2", "--shuffle-runs", "2", "--json", str(out))
+    assert code == 0, stderr + stdout
+    data = json.loads(out.read_text())
+    assert data["verdict"] == "SKIPPED"
+    assert data["isolated"]["skipped"] == 2
+
+
+def test_order_by_hint_flags_queries_without_it():
+    from flake_doctor.hints import COMPILED
+    def cats(line):
+        return [c for c, rx, _ in COMPILED if rx.search(line)]
+    assert "ordering" in cats('cur.execute("SELECT * FROM orders")')
+    assert "ordering" not in cats('cur.execute("SELECT * FROM orders ORDER BY id")')
