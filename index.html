@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>flake-doctor · Finding flaky tests from CI history</title>
+<meta name="description" content="flake-doctor finds flaky tests in your GitHub Actions history, reproduces them, and points to the cause. Northeastern University Master's Student Showcase, Seattle 2026.">
+<meta property="og:title" content="flake-doctor: Finding and Fixing Flaky Tests from CI History">
+<meta property="og:description" content="We found 14 flaky tests in four popular open-source projects without re-running anything.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23B92B3A'/><text x='50' y='68' font-size='56' text-anchor='middle' fill='white' font-family='Arial' font-weight='900'>fd</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --red: #B92B3A; --navy: #14214A; --gold: #A88956;
+    --bg: #F4F4F6; --card: #FFFFFF; --ink: #1B1B1F; --muted: #5A5C63; --line: #E2E3E8;
+    --green: #2E8B57;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0F1220; --card: #191D2E; --ink: #ECEDF2; --muted: #A3A7B5; --line: #2A2F45; }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Lato, "Helvetica Neue", Arial, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  a { color: inherit; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 0 16px; }
+
+  header { background: var(--red); color: #fff; padding: 36px 0 28px; }
+  .eyebrow { font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; opacity: .85; }
+  h1 { font-size: clamp(30px, 7vw, 44px); font-weight: 900; line-height: 1.1; margin: 8px 0 10px; }
+  h1 code { font-family: "JetBrains Mono", monospace; font-weight: 700; }
+  .lede { font-size: 18px; opacity: .95; }
+  .lede b { color: #FFE3A3; }
+
+  section { padding: 26px 0 4px; }
+  h2 { font-size: 13px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; }
+
+  .links { display: grid; gap: 10px; }
+  .link {
+    display: flex; align-items: center; gap: 14px; text-decoration: none;
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px;
+    transition: transform .12s ease, border-color .12s ease;
+  }
+  .link:hover, .link:focus-visible { transform: translateY(-1px); border-color: var(--red); outline: none; }
+  .link .ic { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; flex: none; color: #fff; }
+  .link .ic svg { width: 22px; height: 22px; fill: currentColor; }
+  .link .tx { flex: 1; min-width: 0; }
+  .link .tt { font-weight: 900; font-size: 17px; }
+  .link .sd { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+  .link .go { color: var(--muted); font-size: 20px; }
+  .ic.gh { background: #24292F; } .ic.li { background: #0A66C2; } .ic.py { background: #3775A9; }
+  .ic.mk { background: var(--navy); } .ic.bl { background: var(--gold); } .ic.pd { background: var(--red); }
+
+  .people { display: grid; gap: 12px; grid-template-columns: 1fr; }
+  @media (min-width: 560px) { .people { grid-template-columns: 1fr 1fr; } }
+  .person { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+  .person .nm { font-size: 19px; font-weight: 900; }
+  .person .rl { font-size: 14px; color: var(--muted); margin-bottom: 12px; }
+  .person .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; font-weight: 700; font-size: 14px; padding: 8px 12px; border-radius: 999px; color: #fff; }
+  .chip svg { width: 16px; height: 16px; fill: currentColor; }
+  .chip.gh { background: #24292F; } .chip.li { background: #0A66C2; } .chip.ml { background: var(--navy); }
+  .advisor { margin-top: 12px; font-size: 15px; color: var(--muted); }
+  .advisor b { color: var(--ink); }
+
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 8px; text-align: center; }
+  .stat .v { font-size: clamp(24px, 6vw, 32px); font-weight: 900; color: var(--navy); line-height: 1.1; }
+  @media (prefers-color-scheme: dark) { .stat .v { color: #C9D2F5; } }
+  .stat .v.red { color: var(--red); }
+  .stat .l { font-size: 13px; color: var(--muted); }
+
+  .demo { background: #0D1117; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); }
+  .demo img { display: block; width: 100%; height: auto; }
+
+  .install { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+  .install pre { font-family: "JetBrains Mono", monospace; font-size: 14px; background: #1E2230; color: #E6E8EF; border-radius: 10px; padding: 12px 14px; overflow-x: auto; margin-top: 8px; }
+  .install pre .c { color: #8C93A8; }
+
+  footer { margin: 34px 0 0; padding: 22px 0 30px; border-top: 4px solid var(--gold); font-size: 14px; color: var(--muted); }
+  footer b { color: var(--ink); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="eyebrow">Northeastern University · Master's Student Showcase · Seattle</div>
+    <h1><code>flake-doctor</code>: Finding and Fixing Flaky Tests from CI History</h1>
+    <p class="lede">CI history already reveals flaky tests. We found <b>14</b> in four popular open-source projects <b>without re-running anything</b>.</p>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section>
+    <h2>The project</h2>
+    <div class="links">
+      <a class="link" href="https://github.com/ChiragPatankar/flake-doctor" target="_blank" rel="noopener">
+        <span class="ic gh"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></span>
+        <span class="tx"><span class="tt">Source code on GitHub</span><br><span class="sd">Open source (MIT) · star it if it's useful</span></span>
+        <span class="go">&rsaquo;</span>
+      </a>
+      <a class="link" href="https://pypi.org/project/flake-doctor/" target="_blank" rel="noopener">
+        <span class="ic py"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.9 2c-5.1 0-4.8 2.2-4.8 2.2v2.3h4.9v.7H5.2S2 6.8 2 12s2.8 5 2.8 5h1.7v-2.4s-.1-2.8 2.8-2.8h4.8s2.7 0 2.7-2.6V4.9S17.2 2 11.9 2zM9.2 3.6a.9.9 0 110 1.8.9.9 0 010-1.8zM12.1 22c5.1 0 4.8-2.2 4.8-2.2v-2.3H12v-.7h6.8S22 17.2 22 12s-2.8-5-2.8-5h-1.7v2.4s.1 2.8-2.8 2.8H9.9s-2.7 0-2.7 2.6v4.3S6.8 22 12.1 22zm2.7-1.6a.9.9 0 110-1.8.9.9 0 010 1.8z"/></svg></span>
+        <span class="tx"><span class="tt">Install from PyPI</span><br><span class="sd">pipx install flake-doctor</span></span>
+        <span class="go">&rsaquo;</span>
+      </a>
+      <a class="link" href="https://github.com/marketplace/actions/flake-doctor-flaky-test-report" target="_blank" rel="noopener">
+        <span class="ic mk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16l-1.5 5H5.5zM5 11h14v9H5zm4 2v5h6v-5z"/></svg></span>
+        <span class="tx"><span class="tt">GitHub Marketplace Action</span><br><span class="sd">Weekly flaky-test report for your repo</span></span>
+        <span class="go">&rsaquo;</span>
+      </a>
+      <a class="link" href="https://github.com/ChiragPatankar/flake-doctor/blob/main/docs/blog/2026-10-flaky-tests-in-popular-python-projects.md" target="_blank" rel="noopener">
+        <span class="ic bl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5zm9 1.5V8h3.5zM8 11h8v1.6H8zm0 3.5h8v1.6H8zm0 3.5h5v1.6H8z"/></svg></span>
+        <span class="tx"><span class="tt">Read the write-up</span><br><span class="sd">A month of CI from pydantic, aiohttp, fastapi &amp; pandas</span></span>
+        <span class="go">&rsaquo;</span>
+      </a>
+      <a class="link" href="flake-doctor-poster.pdf" target="_blank" rel="noopener">
+        <span class="ic pd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11.2l4-4 1.4 1.4-6.4 6.4-6.4-6.4L6 10.2l4 4V3zM4 19h16v2H4z" transform="translate(1 0)"/></svg></span>
+        <span class="tx"><span class="tt">Download the poster</span><br><span class="sd">PDF · 36 × 24 in</span></span>
+        <span class="go">&rsaquo;</span>
+      </a>
+    </div>
+  </section>
+
+  <section>
+    <h2>The team</h2>
+    <div class="people">
+      <div class="person">
+        <div class="nm">Chirag Patankar</div>
+        <div class="rl">Graduate student · Khoury College</div>
+        <div class="row">
+          <!--TODO-LINK <a class="chip li" href="https://www.linkedin.com/in/CHIRAG_LINKEDIN" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.98 3.5a2.5 2.5 0 110 5 2.5 2.5 0 010-5zM3 9h4v12H3zm7 0h3.8v1.7h.1c.5-1 1.8-2 3.8-2 4 0 4.8 2.6 4.8 6V21h-4v-5.6c0-1.3 0-3-1.9-3s-2.1 1.4-2.1 2.9V21h-4z"/></svg>LinkedIn</a> -->
+          <a class="chip gh" href="https://github.com/ChiragPatankar" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38v-1.49c-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 014 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
+        </div>
+      </div>
+      <div class="person">
+        <div class="nm">Preksha Dewoolkar</div>
+        <div class="rl">Graduate student · Khoury College</div>
+        <div class="row">
+          <!--TODO-LINK <a class="chip li" href="https://www.linkedin.com/in/PREKSHA_LINKEDIN" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.98 3.5a2.5 2.5 0 110 5 2.5 2.5 0 010-5zM3 9h4v12H3zm7 0h3.8v1.7h.1c.5-1 1.8-2 3.8-2 4 0 4.8 2.6 4.8 6V21h-4v-5.6c0-1.3 0-3-1.9-3s-2.1 1.4-2.1 2.9V21h-4z"/></svg>LinkedIn</a> -->
+          <!--TODO-LINK <a class="chip gh" href="https://github.com/PREKSHA_GITHUB" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.530 5.47 7.59.4.07.55-.17.55-.38v-1.49c-2.01.37-2.53-.49-2.690-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 014 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.070-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a> -->
+        </div>
+      </div>
+    </div>
+    <p class="advisor">Faculty advisor: <b>Austin Escalera</b></p>
+  </section>
+
+  <section>
+    <h2>What we found</h2>
+    <div class="stats">
+      <div class="stat"><div class="v">11,376</div><div class="l">CI runs scanned</div></div>
+      <div class="stat"><div class="v">2,511</div><div class="l">failed jobs</div></div>
+      <div class="stat"><div class="v red">14</div><div class="l">proven flaky tests</div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>See it run</h2>
+    <div class="demo"><img src="demo.svg" alt="Animated terminal: flake-doctor scans aiohttp and finds 7 flaky tests in 30 days of CI history"></div>
+  </section>
+
+  <section>
+    <h2>Try it on your repo</h2>
+    <div class="install">
+      Works with pytest projects on GitHub Actions. Python 3.9+.
+<pre><span class="c"># install</span>
+pipx install flake-doctor
+
+<span class="c"># find flaky tests in any public repo</span>
+flake-doctor scan owner/repo</pre>
+    </div>
+  </section>
+
+  <footer>
+    <b>Khoury College of Computer Sciences, Northeastern University</b><br>
+    Master's Student Showcase · Seattle · December 8, 2026
+  </footer>
+</main>
+
+</body>
+</html>
