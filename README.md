@@ -2,6 +2,8 @@
 
 # 🩺 flake-doctor
 
+[![Downloads](https://static.pepy.tech/badge/flake-doctor)](https://pepy.tech/projects/flake-doctor)
+
 **Find the flaky tests hiding in your CI history.<br>Then prove what causes them, and that the fix works.**
 
 [![PyPI](https://img.shields.io/pypi/v/flake-doctor)](https://pypi.org/project/flake-doctor/)
