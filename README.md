@@ -6,6 +6,14 @@
 
 **Find the flaky tests hiding in your CI history.<br>Then prove what causes them, and that the fix works.**
 
+**Try it now, nothing to install:**
+
+```bash
+uvx flake-doctor scan owner/repo
+```
+
+<sub>Any public repo. Uses your <code>gh</code> login or <code>GITHUB_TOKEN</code>; a first 30-day scan takes a few minutes.</sub>
+
 [![PyPI](https://img.shields.io/pypi/v/flake-doctor)](https://pypi.org/project/flake-doctor/)
 [![GitHub Marketplace](https://img.shields.io/badge/Marketplace-flake--doctor-blue?logo=github)](https://github.com/marketplace/actions/flake-doctor-flaky-test-report)
 [![CI](https://github.com/ChiragPatankar/flake-doctor/actions/workflows/ci.yml/badge.svg)](https://github.com/ChiragPatankar/flake-doctor/actions/workflows/ci.yml)
@@ -18,7 +26,7 @@
 
 <sub>A real scan of aiohttp's last 30 days of CI, replayed. Numbers and messages are from the actual run.</sub>
 
-[**Quick start**](#-quick-start) · [**How it works**](#-how-it-works) · [**Real results**](#-results-on-real-projects) · [**Diagnose a test**](#-diagnose-one-test-locally) · [**FAQ**](#-faq)
+[**Quick start**](#-quick-start) · [**How it works**](#-how-it-works) · [**Real results**](#-results-on-real-projects) · [**Found with it**](#-found-with-flake-doctor) · [**Diagnose a test**](#-diagnose-one-test-locally) · [**FAQ**](#-faq)
 
 </div>
 
@@ -151,6 +159,36 @@ flowchart LR
 | [fastapi](https://github.com/fastapi/fastapi) | 3,119 | 257 | 0 | correctly *not* flagged: 6 tests failing on many branches were a dependency breakage and a red-CI period |
 | [pandas](https://github.com/pandas-dev/pandas) | 2,836 <sub>(7 days)</sub> | 500 | 0 | the jobs that passed on retry failed for infrastructure reasons (HTTP 500s, build errors) |
 
+<details open>
+<summary><b>Real output: <code>flake-doctor scan aio-libs/aiohttp</code>, December 2026</b> (excerpt)</summary>
+<br>
+
+```console
+$ flake-doctor scan aio-libs/aiohttp
+aio-libs/aiohttp: 4112 runs, 2026-11-29 to 2026-12-15
+flaky: 5   suspect: 31   real failures (hidden): 104   failed jobs: 841
+
+[FLAKY] tests/test_run_app.py::TestShutdown::test_shutdown_close_websockets
+    passed on the same commit after failing 1x; 1 failures, 12 CI min, last 2026-11-30; workflow: CI
+    ...
+[FLAKY] tests/test_client_functional.py::test_read_timeout_between_chunks[pyloop]
+    passed on the same commit after failing 1x; 1 failures, 4 CI min, last 2026-12-14; workflow: CI
+    aiohttp.client_exceptions.SocketTimeoutError: Timeout on reading data from socket
+[FLAKY] tests/test_client_ws_functional.py::test_heartbeat_no_pong_after_receive_many_messages
+    passed on the same commit after failing 1x; 1 failures, 4 CI min, last 2026-12-14; workflow: CI
+[FLAKY] tests/test_helpers.py::test_when_timeout_smaller_second[pyloop]
+    passed on the same commit after failing 1x; 1 failures, 3 CI min, last 2026-12-09; workflow: CI
+    assert 0.0011720480000008138 == 0 ± 0.001
+[FLAKY] tests/test_client_ws_functional.py::test_heartbeat_no_pong_concurrent_receive
+    passed on the same commit after failing 1x; 1 failures, 2 CI min, last 2026-11-30; workflow: CI
+    assert False
+...
+```
+
+The same scan of pydantic for 15 Nov to 15 Dec 2026 found **no flaky tests**: the midnight bug below was fixed upstream.
+
+</details>
+
 <details>
 <summary><b>The pydantic bug: a test that only fails after midnight</b></summary>
 <br>
@@ -190,6 +228,17 @@ A first 30-day scan of a busy repository takes a few minutes and about 1,000 API
 downloads. Repeat scans reuse the cache and take 20 to 90 requests.
 
 </details>
+
+## 🔎 Found with flake-doctor
+
+Flaky tests in public projects that flake-doctor found from CI history alone:
+
+| Project | Flaky test | Cause | Status |
+|---------|------------|-------|--------|
+| [pydantic](https://github.com/pydantic/pydantic) | `test_past_date_validation_fails`, `test_future_date_validation_success` | `date.today()` evaluated at collection time; fails when a CI job crosses midnight UTC | reported in [pydantic#14030](https://github.com/pydantic/pydantic/issues/14030), **fixed in [pydantic#14031](https://github.com/pydantic/pydantic/pull/14031)** |
+| [aiohttp](https://github.com/aio-libs/aiohttp) | 7 tests in Sep–Oct 2026, 5 more in Nov–Dec (read timeouts, WebSocket heartbeats, a timing assertion) | connection resets and timing under CI load | details in the [write-up](docs/blog/2026-10-flaky-tests-in-popular-python-projects.md#aiohttp-the-network-is-a-liar) |
+
+Found one in a project you use? Open a PR adding it to this table.
 
 ## 🧪 Diagnose one test locally
 
@@ -321,6 +370,7 @@ and [docs/DESIGN.md](docs/DESIGN.md) for how it works and why each detection rul
 
 
 Read more: [*I scanned a month of CI from pydantic, aiohttp, fastapi and pandas for flaky tests*](docs/blog/2026-10-flaky-tests-in-popular-python-projects.md).
+
 **Built by [Chirag Patankar](https://github.com/ChiragPatankar) and [Preksha Dewoolkar](https://github.com/preksha2166).**
 
 ## License
