@@ -288,3 +288,33 @@ def test_retried_test_that_still_failed_is_not_flaky():
     reports, _ = analyze([j])
     assert by_test(reports)["tests/test_a.py::test_x"].verdict == "failing"
     assert by_test(reports)["tests/test_a.py::test_x"].reruns == 0
+
+
+def test_tests_failing_together_with_one_error_are_a_breakage_not_suspects():
+    """Seen on aiohttp: ~30 tests failed on 25+ commits across 16 branches, every time with the same
+    DeprecationWarning in the same job (one Python version broken for all of them), while the workflow
+    as a whole was green 55% of the time. Failing together with one error is a broken configuration;
+    a test that fails on its own is still a suspect."""
+    from flake_doctor.logs import parse_log
+    from flake_doctor.scan import Job
+    warn = "DeprecationWarning: the (type, exc, tb) signature of throw() is deprecated"
+    broken = ["tests/test_client.py::test_read_timeout", "tests/test_client.py::test_request_conn_error",
+              "tests/test_utils.py::test_retry_persistent_connection"]
+    jobs = []
+    for i, (sha, branch) in enumerate([("s1", "feat-1"), ("s2", "feat-2"), ("s3", "feat-3"), ("s4", "main")]):
+        lines = ["FAILED %s - %s" % (t, warn) for t in broken]
+        if i < 3:   # a lone intermittent failure in the same job on three of the commits
+            lines.append("FAILED tests/test_ws.py::test_reconnect - ConnectionResetError")
+        parsed = parse_log(summary(*lines))
+        j = Job(job(i, "test (3.15)", "failure", sha), run(i, sha, branch, "failure"))
+        j.failing, j.ran_pytest, j.log_read = parsed.failing, True, True
+        jobs.append(j)
+    around = jobs[0].created_at
+    mostly_green = [(WF, around, "success")] * 6 + [(WF, around, "failure")] * 4
+
+    tests = by_test(analyze(jobs, mostly_green)[0])
+    for t in broken:
+        assert tests[t].verdict == "failing", t
+    assert tests["tests/test_ws.py::test_reconnect"].verdict == "suspect"
+    # without run outcomes the shared error alone is enough to tell
+    assert by_test(analyze(jobs)[0])[broken[0]].verdict == "failing"

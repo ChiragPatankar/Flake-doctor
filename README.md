@@ -140,7 +140,7 @@ flowchart LR
 | Verdict | Evidence required |
 |---------|-------------------|
 | 🔴 **flaky** | the same job (workflow + job name + matrix) **passed on the same commit** after the test failed, or **pytest-rerunfailures** had to retry it |
-| 🟠 **suspect** | failed on **3+ commits across 2+ branches**, *and* the workflow passed at least half its runs around those failures |
+| 🟠 **suspect** | failed on **3+ commits across 2+ branches**, *and* the workflow passed at least half its runs around those failures, *and* it didn't fail together with other tests with the identical error |
 | ⚪ **hidden** | anything else: failures on one branch (probably a real bug), failures while CI was red everywhere (a breakage, e.g. a new dependency release), and failed jobs with no pytest failures at all |
 
 > [!NOTE]
@@ -165,12 +165,9 @@ flowchart LR
 
 ```console
 $ flake-doctor scan aio-libs/aiohttp
-aio-libs/aiohttp: 4112 runs, 2026-11-29 to 2026-12-15
-flaky: 5   suspect: 31   real failures (hidden): 104   failed jobs: 841
+aio-libs/aiohttp: 4107 runs, 2026-11-30 to 2026-12-16
+flaky: 3   suspect: 2   real failures (hidden): 133   failed jobs: 818
 
-[FLAKY] tests/test_run_app.py::TestShutdown::test_shutdown_close_websockets
-    passed on the same commit after failing 1x; 1 failures, 12 CI min, last 2026-11-30; workflow: CI
-    ...
 [FLAKY] tests/test_client_functional.py::test_read_timeout_between_chunks[pyloop]
     passed on the same commit after failing 1x; 1 failures, 4 CI min, last 2026-12-14; workflow: CI
     aiohttp.client_exceptions.SocketTimeoutError: Timeout on reading data from socket
@@ -179,9 +176,6 @@ flaky: 5   suspect: 31   real failures (hidden): 104   failed jobs: 841
 [FLAKY] tests/test_helpers.py::test_when_timeout_smaller_second[pyloop]
     passed on the same commit after failing 1x; 1 failures, 3 CI min, last 2026-12-09; workflow: CI
     assert 0.0011720480000008138 == 0 ± 0.001
-[FLAKY] tests/test_client_ws_functional.py::test_heartbeat_no_pong_concurrent_receive
-    passed on the same commit after failing 1x; 1 failures, 2 CI min, last 2026-11-30; workflow: CI
-    assert False
 ...
 ```
 
@@ -236,7 +230,7 @@ Flaky tests in public projects that flake-doctor found from CI history alone:
 | Project | Flaky test | Cause | Status |
 |---------|------------|-------|--------|
 | [pydantic](https://github.com/pydantic/pydantic) | `test_past_date_validation_fails`, `test_future_date_validation_success` | `date.today()` evaluated at collection time; fails when a CI job crosses midnight UTC | reported in [pydantic#14030](https://github.com/pydantic/pydantic/issues/14030), **fixed in [pydantic#14031](https://github.com/pydantic/pydantic/pull/14031)** |
-| [aiohttp](https://github.com/aio-libs/aiohttp) | 7 tests in Sep–Oct 2026, 5 more in Nov–Dec (read timeouts, WebSocket heartbeats, a timing assertion) | connection resets and timing under CI load | details in the [write-up](docs/blog/2026-10-flaky-tests-in-popular-python-projects.md#aiohttp-the-network-is-a-liar) |
+| [aiohttp](https://github.com/aio-libs/aiohttp) | 7 tests in Sep–Oct 2026, more in Nov–Dec (read timeouts, WebSocket heartbeats, a timing assertion) | connection resets and timing under CI load | details in the [write-up](docs/blog/2026-10-flaky-tests-in-popular-python-projects.md#aiohttp-the-network-is-a-liar) |
 
 Found one in a project you use? Open a PR adding it to this table.
 

@@ -120,6 +120,13 @@ each test's failures separated the cases cleanly:
 
 A flaky test fails *occasionally* while CI is otherwise green; a breakage fails *everything* until it's fixed.
 
+A second rule was added after a December 2026 scan of aiohttp, where 31 tests became suspects: they failed on
+25+ commits across 16 branches while the workflow was green 55% of the time, but every failure was the
+same `DeprecationWarning` in the same job, alongside the other tests. One Python version was broken for all of
+them. So a would-be suspect that, in at least 80% of its failures, failed with the identical error as 2 or
+more other tests in the same job is treated as a broken configuration (hidden), not a suspect. That scan's
+suspects went from 31 to 2. A flaky test fails on its own, with errors that depend on timing or luck.
+
 CI minutes are attributed by splitting each failed job's duration evenly across the tests that failed in it.
 
 ## `run`, `polluter`, `hints`: diagnosing one test

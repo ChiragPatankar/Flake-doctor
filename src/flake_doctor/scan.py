@@ -6,7 +6,8 @@ Evidence used, strongest first:
                     the outcome did
   rerun             pytest-rerunfailures had to retry the test (its RERUN lines in the log)
   spread            the test failed on 3+ commits across 2+ branches, which a real regression
-                    on one branch rarely does (reported as "suspect", not proven)
+                    on one branch rarely does (reported as "suspect", not proven), unless it failed
+                    together with other tests with the identical error (a broken configuration)
 """
 
 import sys
@@ -280,6 +281,22 @@ class TestReport:
 SUSPECT_MIN_RUNS = 5           # runs of the workflow around the failures needed to judge intermittency
 SUSPECT_MIN_PASS_RATE = 0.5    # below this the workflow was mostly red: a breakage, not a flake
 SUSPECT_WINDOW = timedelta(hours=12)
+SHARED_FAILURE_TESTS = 3       # this many tests failing in one job with the identical error...
+SHARED_FAILURE_SHARE = 0.8     # ...in most of a test's failures means a breakage, not a flake
+
+
+def _fails_with_others(report):
+    """True when the test nearly always failed alongside other tests with the identical error in the
+    same job: one configuration broken for many tests at once (for example a new Python version turning
+    a DeprecationWarning into an error), which spreads across branches like a flake but isn't one.
+    A flaky test fails on its own, with errors that depend on timing or luck."""
+    if not report.failures:
+        return False
+    together = sum(
+        1 for job, msg in report.failures
+        if msg and sum(1 for other, m in job.failing.items() if other != report.nodeid and m == msg)
+        >= SHARED_FAILURE_TESTS - 1)
+    return together / len(report.failures) >= SHARED_FAILURE_SHARE
 
 
 def _pass_rate_around(report, run_outcomes):
@@ -350,7 +367,9 @@ def analyze(jobs, run_outcomes=None):
             r.verdict = "flaky"
         elif len(r.shas) >= 3 and len(r.branches) >= 2:
             r.verdict = "suspect"
-            if run_outcomes is not None:
+            if _fails_with_others(r):
+                r.verdict = "failing"
+            elif run_outcomes is not None:
                 rate, n = _pass_rate_around(r, run_outcomes)
                 r.workflow_pass_rate = rate
                 if n < SUSPECT_MIN_RUNS or rate is None or rate < SUSPECT_MIN_PASS_RATE:
