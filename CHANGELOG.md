@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.1 (2026-12-16)
+
+Fixes, all found while reviewing real scan results.
+
+- `scan`: tests that fail **together with other tests with the identical error** in the same job are no
+  longer reported as suspects. That pattern is one broken configuration (on aiohttp, a newer Python turning a
+  `DeprecationWarning` into an error for ~30 tests), not flakiness. aiohttp's suspects drop from 31 to 2.
+- `scan`: a test that pytest-rerunfailures retried and that **still failed** is no longer counted as flaky;
+  only a retry that ended in a pass is evidence.
+- `hints`: the database-ordering hint was inverted. It now flags `SELECT ... FROM` queries **without**
+  `ORDER BY`, instead of the ones that have it.
+- `run`: tests skipped by markers (`skip`, `skipif`) were counted as passing runs, so an always-skipped test
+  came out as NOT-REPRODUCED. Skips are now counted, and a test skipped on every run gets a **SKIPPED** verdict.
+
 ## 0.2.0 (2026-10-21)
 
 - `flake-doctor hints` finds **collection-time** values: clocks, randomness and process/environment reads
