@@ -53,6 +53,9 @@ class FakeGitHub:
         run_id, attempt = int(parts[parts.index("runs") + 1]), int(parts[parts.index("attempts") + 1])
         return self.jobs.get((run_id, attempt), [])
 
+    def get_lines(self, path, cache=False):
+        return iter(self.get_text(path, cache).splitlines())
+
     def get_text(self, path, cache=False):
         self.requests += 1
         job_id = int(path.split("/")[-2])

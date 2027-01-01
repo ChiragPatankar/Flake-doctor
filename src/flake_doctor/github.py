@@ -20,6 +20,13 @@ class GitHubError(RuntimeError):
     pass
 
 
+def _decode_line(line):
+    try:
+        return line.decode("utf-8")
+    except UnicodeDecodeError:
+        return line.decode("cp1252", errors="replace")
+
+
 def decode_log(raw):
     """UTF-8, but Windows runners sometimes emit cp1252 lines (e.g. pytest's "±"): decode those per line."""
     try:
@@ -135,24 +142,58 @@ class GitHub:
             cached.write_text(json.dumps(data))
         return data
 
-    def get_text(self, path, cache=False):
-        """Fetch text, following redirects without forwarding the token to other hosts (job logs)."""
-        url = self._url(path)
-        cached = self._cache_path("text:" + url) if cache else None
-        if cached and cached.exists():
-            return cached.read_text(errors="replace")
+    def _open_text(self, url):
+        """Open a text download, following redirects without forwarding the token to other hosts (job logs)."""
         resp = self._open(urllib.request.Request(url, headers=self._headers()), opener=self._no_redirect)
         status = getattr(resp, "code", None) or getattr(resp, "status", 200)
         if status in (301, 302, 303, 307, 308):
             location = resp.headers["Location"]
             same_host = urllib.parse.urlparse(location).netloc == urllib.parse.urlparse(self.api).netloc
             resp = self._open(urllib.request.Request(location, headers=self._headers(auth=same_host)))
-        with resp:
-            text = decode_log(resp.read())
+        return resp
+
+    def get_text(self, path, cache=False):
+        """Fetch text, following redirects without forwarding the token to other hosts (job logs)."""
+        return "\n".join(self.get_lines(path, cache=cache))
+
+    def get_lines(self, path, cache=False):
+        """The lines of a text download, read as they arrive: a job log can be 50 MB, so it's never held whole.
+
+        The request is made here, so errors (404, 410, ...) are raised by this call, not while iterating."""
+        url = self._url(path)
+        cached = self._cache_path("text:" + url) if cache else None
+        if cached and cached.exists():
+            return self._cached_lines(cached)
+        return self._stream_lines(self._open_text(url), cached)
+
+    @staticmethod
+    def _cached_lines(cached):
+        with cached.open(encoding="utf-8", errors="replace", newline="") as f:
+            for line in f:
+                yield from line.splitlines()
+
+    @staticmethod
+    def _stream_lines(resp, cached):
+        out = part = None
         if cached:
             cached.parent.mkdir(parents=True, exist_ok=True)
-            cached.write_text(text)
-        return text
+            part = cached.with_name(cached.name + ".part")
+            out = part.open("w", encoding="utf-8", newline="")
+        try:
+            with resp:
+                for raw in resp:
+                    line = _decode_line(raw)
+                    if out:
+                        out.write(line)
+                    yield from line.splitlines()
+            if out:
+                out.close()
+                part.replace(cached)       # only a complete download is cached
+        finally:
+            if out and not out.closed:
+                out.close()
+            if part and part.exists():
+                part.unlink()
 
     def paginate(self, path, key, params=None, limit=None, cache=False):
         params = dict(params or {}, per_page=100)

@@ -83,6 +83,26 @@ def test_log_redirect_does_not_leak_token(servers, tmp_path):
     assert gh.requests == before
 
 
+def test_log_lines_are_streamed_and_cached(servers, tmp_path):
+    api_url, _, storage_log = servers
+    gh = GitHub(token="secret-token", cache_dir=tmp_path, api=api_url)
+    lines = gh.get_lines("/repos/o/r/actions/jobs/1/logs", cache=True)
+    assert not [p for p in tmp_path.rglob("*") if p.is_file()]   # nothing is read or cached until iterated
+    first = list(lines)
+    assert first[0].startswith("FAILED tests/a.py::t")
+    before = gh.requests
+    assert list(gh.get_lines("/repos/o/r/actions/jobs/1/logs", cache=True)) == first   # from the cache
+    assert gh.requests == before
+    assert not list(tmp_path.rglob("*.part"))
+
+
+def test_log_lines_split_like_splitlines(servers):
+    api_url, _, _ = servers
+    gh = GitHub(token="t", api=api_url)
+    assert list(gh.get_lines("/repos/o/r/actions/jobs/1/logs")) == gh.get_text(
+        "/repos/o/r/actions/jobs/1/logs").splitlines()
+
+
 def test_paginate(servers):
     api_url, _, _ = servers
     gh = GitHub(api=api_url)

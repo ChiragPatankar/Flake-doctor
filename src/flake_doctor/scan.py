@@ -59,6 +59,14 @@ def _progress(msg, quiet):
 
 API_RESULT_CAP = 1000  # GitHub returns at most 1,000 runs for a filtered listing
 
+# The run fields the scan uses. A run from the API also carries the whole repository twice, the head
+# commit and the actor (tens of KB each), so keeping only these keeps a large scan in a few MB.
+RUN_FIELDS = ("id", "name", "path", "head_sha", "head_branch", "event", "conclusion", "run_attempt", "created_at")
+
+
+def _slim_run(run):
+    return {k: run.get(k) for k in RUN_FIELDS}
+
 
 def _fmt(t):
     return t.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -74,7 +82,9 @@ def _runs_in_window(gh, path, params, start, end, limit):
         if len(newer) >= limit:
             return newer[:limit]
         return newer + _runs_in_window(gh, path, params, start, middle, limit - len(newer))
-    return gh.paginate(path, "workflow_runs", window, limit=min(limit, API_RESULT_CAP)) if total else []
+    if not total:
+        return []
+    return [_slim_run(r) for r in gh.paginate(path, "workflow_runs", window, limit=min(limit, API_RESULT_CAP))]
 
 
 def _list_runs(gh, repo, params, workflow, max_runs, start, end):
@@ -172,7 +182,7 @@ def collect(gh, repo, days=30, workflow=None, branch=None, max_runs=5000, scan_p
     _progress("reading %d job logs" % len(to_read), quiet)
     for i, job in enumerate(to_read):
         try:
-            log = gh.get_text("/repos/%s/actions/jobs/%d/logs" % (repo, job.id), cache=True)
+            log = gh.get_lines("/repos/%s/actions/jobs/%d/logs" % (repo, job.id), cache=True)
         except GitHubError as err:
             if " 404 " in str(err) or " 410 " in str(err) or "403" in str(err):
                 job.log_missing = True  # expired (past retention) or not accessible

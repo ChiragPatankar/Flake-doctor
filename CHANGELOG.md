@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.2 (2027-01-01)
+
+- `scan`: much lower memory on busy repositories. Job logs are now read line by line as they download
+  instead of whole (some of pydantic's are 30-50 MB each), and only the nine fields the scan uses are kept
+  from each workflow run. A 30-day scan of pydantic peaked at over 1 GB and now peaks at 77 MB. Results
+  are unchanged.
+
 ## 0.2.1 (2026-12-16)
 
 Fixes, all found while reviewing real scan results.

@@ -70,13 +70,14 @@ def _section_name(header):
 
 
 def parse_log(text):
+    """Parse a job log, given as one string or as an iterable of lines (streamed from a download)."""
     result = LogResult()
     summary_reruns = {}
     progress_reruns = {}
     sections = []          # (kind, name, file, exception) from FAILURES/ERRORS sections
     in_section = False
     current = None
-    for raw in text.splitlines():
+    for raw in (text.splitlines() if isinstance(text, str) else text):
         line = clean_line(raw)
         if not line:
             continue
